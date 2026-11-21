@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cat Bapper</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cat Bapper">
+<style>
+  :root { --fg: 70, 55, 30; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #ead9b5;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  /* ---------- Gear (hold 3s) ---------- */
+  #gear {
+    position: fixed;
+    right: calc(10px + env(safe-area-inset-right));
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
+    color: rgb(var(--fg));
+    opacity: 0.35;
+    touch-action: none;
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+  #gear.holding { opacity: 1; }
+  #gear svg { width: 100%; height: 100%; display: block; }
+  #gear .ring {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 132;
+    stroke-dashoffset: 132;
+    transform: rotate(-90deg);
+    transform-origin: 24px 24px;
+    transition: stroke-dashoffset 0.2s linear;
+  }
+  #gear.holding .ring {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 3s linear;
+  }
+  #holdmsg {
+    position: absolute;
+    right: 54px;
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    font-size: 17px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.15s;
+    pointer-events: none;
+  }
+  #gear.holding #holdmsg { opacity: 1; }
+
+  /* ---------- Settings ---------- */
+  #settings {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+  }
+  #settings.open { display: flex; }
+  .panel {
+    background: #fbf8f1;
+    color: #2b2620;
+    /* Fixed layout size; game.js scales the whole panel down to fit the screen, so it never scrolls */
+    width: 460px;
+    flex: none;
+    transform-origin: center;
+    border-radius: 16px;
+    padding: 20px 22px;
+    box-sizing: border-box;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  }
+  @media (orientation: landscape) {
+    .panel { width: 900px; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+  }
+  .panel h1 { font-size: 22px; margin: 0 0 -8px; }
+  .panel h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #7a7062;
+    margin: 20px 0 8px;
+  }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+  .row label { flex: 1; font-size: 16px; }
+  .row .value { min-width: 110px; text-align: right; color: #7a7062; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .hint { font-size: 13px; color: #7a7062; margin: 2px 0 0; }
+  input[type=range] { flex: 1.4; accent-color: #2f6b3a; height: 28px; }
+  input[type=checkbox].tick { width: 22px; height: 22px; accent-color: #2f6b3a; margin: 0; }
+  .check { display: flex; align-items: center; gap: 10px; font-size: 16px; min-height: 36px; }
+  .sub { padding-left: 32px; }
+  .sub.off { opacity: 0.4; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatch { position: relative; cursor: pointer; text-align: center; font-size: 12px; color: #7a7062; }
+  .swatch input { position: absolute; opacity: 0; pointer-events: none; }
+  .swatch span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    border: 3px solid rgba(0, 0, 0, 0.12);
+    box-sizing: border-box;
+    margin-bottom: 3px;
+    font-size: 24px;
+    font-weight: 700;
+  }
+  .swatch input:checked + span { border-color: #2b2620; }
+  .swatch input:checked + span::after { content: "✓"; }
+  #done {
+    display: block;
+    width: 100%;
+    margin-top: 22px;
+    padding: 12px;
+    font-size: 17px;
+    font-weight: 600;
+    color: #fff;
+    background: #2f6b3a;
+    border: 0;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="gear" role="button" aria-label="Settings: press and hold for 3 seconds">
+  <span id="holdmsg">Keep holding!</span>
+  <svg viewBox="0 0 48 48" aria-hidden="true">
+    <circle class="ring" cx="24" cy="24" r="21"/>
+    <circle cx="24" cy="24" r="11.5" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="4.5 4.53"/>
+    <circle cx="24" cy="24" r="7" fill="none" stroke="currentColor" stroke-width="3.5"/>
+  </svg>
+</div>
+
+<div id="settings">
+  <div class="panel" role="dialog" aria-label="Settings">
+    <h1>Settings</h1>
+
+    <div class="cols">
+    <div class="col">
+    <h2>Lizards</h2>
+    <div class="row">
+      <label for="freq">Frequency</label>
+      <input type="range" id="freq" min="0" max="4" step="1">
+      <span class="value" id="freqLabel"></span>
+    </div>
+    <div class="row">
+      <label for="size">Size</label>
+      <input type="range" id="size" min="1" max="2.5" step="0.1">
+      <span class="value" id="sizeLabel"></span>
+    </div>
+    <label class="check"><input type="checkbox" class="tick" id="vary"> Vary lizard sizes</label>
+    <div class="row sub" id="varySub">
+      <label for="variation">How much</label>
+      <input type="range" id="variation" min="0.1" max="1.5" step="0.05">
+      <span class="value" id="variationLabel"></span>
+    </div>
+
+    <h2>Lizard colors</h2>
+    <div class="swatches" id="lizSwatches"></div>
+    <p class="hint">Each lizard is a random pick from the checked colors.</p>
+
+    <h2>Background</h2>
+    <div class="swatches" id="bgSwatches"></div>
+
+    </div>
+    <div class="col">
+    <h2>Sound effects</h2>
+    <label class="check"><input type="checkbox" class="tick" id="sfx"> Sound effects on</label>
+    <div class="sub" id="sfxSub">
+      <div class="row">
+        <label for="volume">Volume</label>
+        <input type="range" id="volume" min="0" max="1" step="0.05">
+        <span class="value" id="volumeLabel"></span>
+      </div>
+      <label class="check"><input type="checkbox" class="tick" id="scurry"> Scurrying (while crawling)</label>
+      <label class="check"><input type="checkbox" class="tick" id="splat"> Splat (killed)</label>
+      <label class="check"><input type="checkbox" class="tick" id="crunch"> Crunch (injured)</label>
+      <label class="check"><input type="checkbox" class="tick" id="whiff"> Whiff (runs away)</label>
+    </div>
+
+    <h2>Long breaks</h2>
+    <label class="check"><input type="checkbox" class="tick" id="longBreaks"> Take long breaks</label>
+    <div class="sub" id="breakSub">
+      <div class="row">
+        <label for="playMin">Lizards run for</label>
+        <input type="range" id="playMin" min="2" max="30" step="1">
+        <span class="value" id="playMinLabel"></span>
+      </div>
+      <div class="row">
+        <label for="breakMin">Then rest for</label>
+        <input type="range" id="breakMin" min="10" max="60" step="1">
+        <span class="value" id="breakMinLabel"></span>
+      </div>
+    </div>
+    <p class="hint">A countdown shows during the rest.</p>
+    </div>
+    </div>
+
+    <button id="done" type="button">Done</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
