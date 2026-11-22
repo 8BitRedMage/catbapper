@@ -253,6 +253,7 @@
   let spawnIn = 0;
   let session = null;                         // long breaks: { mode: 'play' | 'break', endsAt }
   let settingsOpen = false;
+  let score = 0;                              // lizards bapped since the page was opened
   const ripples = [];
 
   const nextGap = () => rand(FREQS[settings.freq][0], FREQS[settings.freq][1]);
@@ -380,6 +381,7 @@
 
   function hitLizard(l, x, y) {
     if (l.mode === 'peek') startRun(l);
+    if (!l.bapped) { l.bapped = true; score++; }   // each lizard counts once, however many hits it takes
     const r = Math.random();
     if (l.state === 'healthy') {
       if (r < 1 / 3) {
@@ -721,6 +723,13 @@
 
     if (lizard) drawLizard(lizard);
     else if (session && session.mode === 'break') drawBreak();
+
+    // Score, top right
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = `rgba(${fg}, 0.6)`;
+    ctx.font = '700 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillText(`🐾 ${score}`, W - 18, 16);
 
     for (const r of ripples) {
       const k = r.t / 0.45;
